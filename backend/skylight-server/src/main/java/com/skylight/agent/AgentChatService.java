@@ -46,12 +46,15 @@ public class AgentChatService {
     private static final int MAX_CANDIDATES = 40;
 
     private final ConflictService conflictService;
+    private final com.skylight.mapper.WorkTaskMapper workTaskMapper;
     private final AgentRuntimeClient runtime;
 
     public AgentChatService(ConflictService conflictService,
+                            com.skylight.mapper.WorkTaskMapper workTaskMapper,
                             @Value("${agent.runtime.url:http://127.0.0.1:9000/invocations}") String runtimeUrl,
                             @Value("${agent.runtime.timeout-ms:30000}") int timeoutMs) {
         this.conflictService = conflictService;
+        this.workTaskMapper = workTaskMapper;
         this.runtime = new HttpAgentRuntimeClient(runtimeUrl, timeoutMs);
     }
 
@@ -201,12 +204,13 @@ public class AgentChatService {
     }
 
     private List<Map<String, Object>> tasksOfWindow(int windowId) {
+        Map<Long, com.skylight.entity.WorkTask> routing = routing();
         List<Map<String, Object>> out = new ArrayList<>();
         for (TaskDto t : conflictService.getTasks()) {
             if (t.windowId() != windowId) {
                 continue;
             }
-            out.add(taskMap(t));
+            out.add(taskMap(t, routing.get(t.id())));
         }
         return out;
     }
@@ -225,24 +229,72 @@ public class AgentChatService {
         return m;
     }
 
-    private Map<String, Object> taskMap(TaskDto t) {
+    private Map<String, Object> taskMap(TaskDto t, com.skylight.entity.WorkTask w) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("taskId", "DB-" + t.id());
         m.put("serialNo", t.serial());
         m.put("team", t.team());
-        m.put("unitCodes", t.unit() == null || t.unit().isBlank() ? List.of() : List.of(t.unit()));
+        m.put("unitCodes", unitCodesOf(t.unit(), w));
         m.put("start", t.start());
         m.put("end", t.end());
         m.put("workArea", t.item());
+        if (w != null) {
+            // 这三列 2026-12-03 才回填进 work_task；缺了不影响判定，只是严重度会偏低
+            m.put("switches", splitSwitches(w.switches));
+            m.put("mileFrom", w.mileFrom);
+            m.put("mileTo", w.mileTo);
+        }
         return m;
     }
 
-    /** 运行时要的作业形状：taskId / serialNo / team / unitCodes / start / end。 */
+    /** 多单元优先（unit_codes）；没有就退回单值 work_unit_code。 */
+    private static List<String> unitCodesOf(String single, com.skylight.entity.WorkTask w) {
+        if (w != null && w.unitCodes != null && !w.unitCodes.isBlank()) {
+            List<String> out = new ArrayList<>();
+            for (String one : w.unitCodes.split(";")) {
+                String s = one.trim();
+                if (!s.isEmpty()) {
+                    out.add(s);
+                }
+            }
+            if (!out.isEmpty()) {
+                return out;
+            }
+        }
+        return single == null || single.isBlank() ? List.of() : List.of(single);
+    }
+
+    /** 道岔串按竖线/逗号拆开；空值给空列表，别塞 null 进 payload。 */
+    private static List<String> splitSwitches(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>();
+        for (String one : raw.split("[|,，]")) {
+            String s = one.trim();
+            if (!s.isEmpty()) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    /** id → WorkTask，只为取 switches / 里程三列。 */
+    private Map<Long, com.skylight.entity.WorkTask> routing() {
+        Map<Long, com.skylight.entity.WorkTask> map = new HashMap<>();
+        for (com.skylight.entity.WorkTask w : workTaskMapper.findAll()) {
+            map.put(w.id, w);
+        }
+        return map;
+    }
+
+    /** 运行时要的作业形状：taskId / serialNo / team / unitCodes / start / end / 道岔 / 里程。 */
     private List<Map<String, Object>> runtimeTasks(long windowId) {
+        Map<Long, com.skylight.entity.WorkTask> routing = routing();
         List<Map<String, Object>> out = new ArrayList<>();
         for (TaskDto t : conflictService.getTasks()) {
             if (t.windowId() == windowId) {
-                out.add(taskMap(t));
+                out.add(taskMap(t, routing.get(t.id())));
             }
         }
         return out;

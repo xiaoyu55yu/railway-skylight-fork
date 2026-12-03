@@ -15,6 +15,7 @@ from __future__ import annotations
 import csv
 import json
 import re
+import os
 import sys
 from pathlib import Path
 
@@ -23,14 +24,20 @@ sys.stdout.reconfigure(encoding="utf-8")
 import chat_entry  # noqa: E402
 import dispatch  # noqa: E402
 
-DATA = Path(r"C:\Users\21264\ds harness work\work\tools\data\tasks_55.csv")
+# 数据目录：默认取仓库同级的 tools/data，可用环境变量 SKYLIGHT_DATA_DIR 覆盖
+DATA_DIR = Path(os.getenv("SKYLIGHT_DATA_DIR", Path(__file__).resolve().parents[2] / "tools" / "data"))
+DATA = DATA_DIR / "tasks_55.csv"
 MAX_CANDIDATES = 5
 
 
 def load_windows() -> list[dict]:
     groups: dict[tuple, list[dict]] = {}
+    from data_io import REQUIRED_MIN, require_columns
+
     with open(DATA, encoding="utf-8-sig") as f:
-        for r in csv.DictReader(f):
+        reader = csv.DictReader(f)
+        require_columns(reader.fieldnames, REQUIRED_MIN, DATA)
+        for r in reader:
             ws = (r.get("window_start") or "").strip()
             we = (r.get("window_end") or "").strip()
             if not ws or not we:
