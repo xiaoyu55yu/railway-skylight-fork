@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS skylight (
     start_time       TIME         COMMENT '天窗开始时刻',
     end_time         TIME         COMMENT '天窗结束时刻',
     main_unit        VARCHAR(64)  COMMENT '天窗主体单位',
-    leader           VARCHAR(32)  COMMENT '天窗负责人',
+    leader           VARCHAR(64)  COMMENT '天窗负责人',
     project          VARCHAR(255) COMMENT '天窗项目',
     location         VARCHAR(255) COMMENT '天窗地点',
     KEY idx_date (plan_date),
