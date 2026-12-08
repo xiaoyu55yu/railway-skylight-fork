@@ -21,7 +21,9 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 HERE = Path(__file__).resolve().parent
 CLI = Path(os.environ["LOCALAPPDATA"]) / "Programs/Python/Python314/Scripts/agentarts.exe"
-DATA = Path(r"C:\Users\21264\ds harness work\work\tools\data")
+# 数据目录：默认取仓库同级的 tools/data，可用环境变量 SKYLIGHT_DATA_DIR 覆盖
+DATA_DIR = Path(os.getenv("SKYLIGHT_DATA_DIR", Path(__file__).resolve().parents[2] / "tools" / "data"))
+DATA = DATA_DIR
 TASKS_CSV = DATA / "tasks_0923.csv"
 GOLD_CSV = DATA / "gold_0923.csv"
 CRED = Path(r"D:\下载\credentials.csv")
@@ -41,8 +43,12 @@ def set_credentials() -> None:
 
 def build_payload() -> dict:
     tasks = []
+    from data_io import REQUIRED_MIN, require_columns
+
     with open(TASKS_CSV, encoding="utf-8") as f:
-        for r in csv.DictReader(f):
+        reader = csv.DictReader(f)
+        require_columns(reader.fieldnames, REQUIRED_MIN, TASKS_CSV)
+        for r in reader:
             r = {(k or "").strip(): (v or "").strip() for k, v in r.items()}
             units = [u.strip() for u in (r.get("unit_ids") or "").split(";") if u.strip()]
             sw = [s.strip() for s in (r.get("switches") or "").split("|") if s.strip()]

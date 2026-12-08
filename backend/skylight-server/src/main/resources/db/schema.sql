@@ -41,10 +41,22 @@ CREATE TABLE IF NOT EXISTS work_task (
     work_category   VARCHAR(16)  COMMENT '作业类别（正常/临时）',
     needs_power     TINYINT(1)   DEFAULT 0 COMMENT '是否带电作业（电务）',
     power_scope     VARCHAR(64)  COMMENT '停电范围/供电臂',
+    switches        VARCHAR(255) COMMENT '涉及道岔，竖线分隔（2|8|12）',
+    mile_from       INT          COMMENT '里程起点（米）',
+    mile_to         INT          COMMENT '里程终点（米）',
+    unit_codes      VARCHAR(255) COMMENT '完整作业单元列表，分号分隔；一条作业可占多个单元',
     KEY idx_skylight (skylight_id),
     KEY idx_unit (work_unit_code),
     KEY idx_area (work_area)
 ) COMMENT='作业任务';
+
+-- 2026-12-03 迁移：已有库要补这四列（CREATE TABLE IF NOT EXISTS 不会给老表加列）
+-- ALTER TABLE work_task
+--     ADD COLUMN switches   VARCHAR(255) COMMENT '涉及道岔，竖线分隔',
+--     ADD COLUMN mile_from  INT          COMMENT '里程起点（米）',
+--     ADD COLUMN mile_to    INT          COMMENT '里程终点（米）',
+--     ADD COLUMN unit_codes VARCHAR(255) COMMENT '完整作业单元列表，分号分隔';
+-- 回填来源：数据源/tools/tools/data/tasks_55.csv（按 db_id 对应 work_task.id）
 
 -- 3. 作业单元表：作业单元字典（列X区、局Ⅰ/Ⅱ 等）
 CREATE TABLE IF NOT EXISTS work_unit (

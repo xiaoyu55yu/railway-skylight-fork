@@ -21,6 +21,10 @@ public class WorkTask {
     public String workCategory = "正常"; // 正常/临时
     public boolean needsPower;    // 是否带电作业（电务）
     public String powerScope = "";// 停电范围/供电臂
+    public String switches;       // 涉及道岔，竖线分隔（如 "2|8|12"）
+    public Integer mileFrom;      // 里程起点（米）
+    public Integer mileTo;        // 里程终点（米）
+    public String unitCodes;      // 完整作业单元列表，分号分隔（一条作业可占多个单元）
 
     public int duration() {
         return (int) Duration.between(startTime, endTime).toMinutes();
