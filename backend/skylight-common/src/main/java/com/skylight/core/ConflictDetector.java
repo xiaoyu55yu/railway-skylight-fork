@@ -15,29 +15,82 @@ import java.util.*;
 public class ConflictDetector {
 
     /**
+     * 一条作业可能同时占多个作业单元。
+     *
+     * <p>2026-12-03 起 work_task 多了 unit_codes（分号分隔的全量单元，如「列2区;列401区」），
+     * 而 work_unit_code 只存其中一个。只读单值会把「并行单元」那一侧整片漏掉：
+     * 9/23 那个窗口会从 13 对掉到 6 对，全量日计划也是同样的比例。
+     *
+     * <p>没回填过 unit_codes 的老库仍然退回 work_unit_code，行为与改动前一致。
+     */
+    static List<String> unitsOf(WorkTask t) {
+        String raw = (t.unitCodes != null && !t.unitCodes.isBlank())
+                ? t.unitCodes
+                : t.workUnitCode;
+        if (raw == null || raw.isBlank()) return Collections.emptyList();
+
+        List<String> out = new ArrayList<>();
+        for (String one : raw.split("[;；,，]")) {
+            String unit = one.trim();
+            if (!unit.isEmpty() && !out.contains(unit)) out.add(unit);
+        }
+        return out;
+    }
+
+    /**
      * ① 作业单元冲突：同一作业单元被两个及以上工区/专业同时占用。
+     *
+     * <p>粒度是「一对作业一张卡」，与 gold / 评测口径一致（一对一行）。
+     * 同一个单元里同属一个工区的两条作业不算争用——那是同一支队伍自己的活。
      */
     public static List<Conflict> detectUnitContention(List<WorkTask> tasks) {
-        Map<String, Set<String>> unitAreas = new LinkedHashMap<>();
         Map<String, List<WorkTask>> unitTasks = new LinkedHashMap<>();
         for (WorkTask t : tasks) {
-            if (t.workUnitCode == null || t.workUnitCode.isEmpty()) continue;
-            String key = t.skylightId + "#" + t.workUnitCode;
-            unitAreas.computeIfAbsent(key, k -> new LinkedHashSet<>()).add(t.workArea);
-            unitTasks.computeIfAbsent(key, k -> new ArrayList<>()).add(t);
-        }
-        List<Conflict> out = new ArrayList<>();
-        for (Map.Entry<String, Set<String>> e : unitAreas.entrySet()) {
-            if (e.getValue().size() >= 2) {
-                String unit = e.getKey().split("#", 2)[1];
-                out.add(new Conflict(
-                        "作业单元冲突",
-                        "作业单元【" + unit + "】被 " + e.getValue().size()
-                                + " 个工区同时占用：" + e.getValue(),
-                        "按专业主次排序，或协商更换作业单元",
-                        serials(unitTasks.get(e.getKey())),
-                        "high", "2.2.10"));
+            for (String unit : unitsOf(t)) {
+                unitTasks.computeIfAbsent(t.skylightId + "#" + unit, k -> new ArrayList<>()).add(t);
             }
+        }
+
+        /* 同一对作业可能同时占两个单元（列4区 + 列602区），合并到一张卡里。 */
+        Map<String, List<String>> pairUnits = new LinkedHashMap<>();
+        Map<String, WorkTask[]> pairTasks = new LinkedHashMap<>();
+
+        for (Map.Entry<String, List<WorkTask>> e : unitTasks.entrySet()) {
+            String unit = e.getKey().split("#", 2)[1];
+            List<WorkTask> list = e.getValue();
+            for (int i = 0; i < list.size(); i++) {
+                for (int j = i + 1; j < list.size(); j++) {
+                    WorkTask a = list.get(i);
+                    WorkTask b = list.get(j);
+                    if (a.workArea.equals(b.workArea)) continue;
+
+                    int lo = Math.min(a.serialNo, b.serialNo);
+                    int hi = Math.max(a.serialNo, b.serialNo);
+                    String key = a.skylightId + "#" + lo + "#" + hi;
+
+                    List<String> units = pairUnits.computeIfAbsent(key, k -> new ArrayList<>());
+                    if (!units.contains(unit)) units.add(unit);
+                    pairTasks.putIfAbsent(key, new WorkTask[]{a, b});
+                }
+            }
+        }
+
+        List<Conflict> out = new ArrayList<>();
+        for (Map.Entry<String, List<String>> e : pairUnits.entrySet()) {
+            String[] parts = e.getKey().split("#");
+            WorkTask[] pair = pairTasks.get(e.getKey());
+            String teamA = pair[0].workArea;
+            String teamB = pair[1].workArea;
+            int lo = Integer.parseInt(parts[1]);
+            int hi = Integer.parseInt(parts[2]);
+
+            out.add(new Conflict(
+                    "作业单元冲突",
+                    "作业单元【" + String.join("、", e.getValue()) + "】被 2 个工区同时占用："
+                            + teamA + " 与 " + teamB + "（序" + lo + " × 序" + hi + "）",
+                    "按专业主次排序，或协商更换作业单元",
+                    lo + ", " + hi,
+                    "high", "2.2.10"));
         }
         return out;
     }
@@ -48,8 +101,9 @@ public class ConflictDetector {
     public static List<Conflict> detectDurationConflict(List<WorkTask> tasks, Map<Long, Skylight> skylights) {
         Map<String, List<WorkTask>> byUnit = new LinkedHashMap<>();
         for (WorkTask t : tasks) {
-            if (t.workUnitCode == null || t.workUnitCode.isEmpty()) continue;
-            byUnit.computeIfAbsent(t.skylightId + "#" + t.workUnitCode, k -> new ArrayList<>()).add(t);
+            for (String unit : unitsOf(t)) {
+                byUnit.computeIfAbsent(t.skylightId + "#" + unit, k -> new ArrayList<>()).add(t);
+            }
         }
         List<Conflict> out = new ArrayList<>();
         for (Map.Entry<String, List<WorkTask>> e : byUnit.entrySet()) {
@@ -79,8 +133,9 @@ public class ConflictDetector {
     public static List<Conflict> detectElectricalConflict(List<WorkTask> tasks) {
         Map<String, List<WorkTask>> byUnit = new LinkedHashMap<>();
         for (WorkTask t : tasks) {
-            if (t.workUnitCode == null || t.workUnitCode.isEmpty()) continue;
-            byUnit.computeIfAbsent(t.skylightId + "#" + t.workUnitCode, k -> new ArrayList<>()).add(t);
+            for (String unit : unitsOf(t)) {
+                byUnit.computeIfAbsent(t.skylightId + "#" + unit, k -> new ArrayList<>()).add(t);
+            }
         }
         List<Conflict> out = new ArrayList<>();
         for (Map.Entry<String, List<WorkTask>> e : byUnit.entrySet()) {
