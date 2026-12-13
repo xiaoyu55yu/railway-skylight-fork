@@ -1350,6 +1350,168 @@
       font-size: 10px !important;
     }
 
+    /* 协商建议块：与确认进度同栏，接口不可用时只降级提示，不占整块面积。 */
+    .negotiate-block {
+      margin-bottom: 18px;
+      padding-top: 16px;
+      border-top: 1px solid #edf0f3;
+    }
+
+    .negotiate-block h3 {
+      margin-bottom: 6px;
+      font-size: 15px;
+    }
+
+    .negotiate-copy {
+      margin-bottom: 12px !important;
+      font-size: 11px !important;
+    }
+
+    .negotiate-select {
+      margin-bottom: 10px;
+    }
+
+    .negotiate-select label {
+      display: block;
+      margin-bottom: 7px;
+      color: var(--ink-muted);
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .negotiate-select select {
+      width: 100%;
+      min-height: 38px;
+      padding: 7px 10px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      color: var(--ink);
+      background: var(--surface);
+      font: inherit;
+      font-size: 12px;
+    }
+
+    .negotiate-status {
+      min-height: 16px;
+      margin: 10px 0 0 !important;
+      font-size: 11px !important;
+    }
+
+    .negotiate-status[data-state="ok"] {
+      color: var(--success);
+    }
+
+    .negotiate-status[data-state="degraded"] {
+      color: #9a312b;
+    }
+
+    .negotiate-plans {
+      display: grid;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    .plan-card {
+      padding: 12px 13px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface);
+    }
+
+    .plan-card[data-recommended="true"] {
+      border-color: #a6cfb7;
+      background: var(--success-soft);
+    }
+
+    .plan-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .plan-name {
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 1.5;
+    }
+
+    .plan-tag {
+      flex: none;
+      padding: 2px 7px;
+      border-radius: 999px;
+      color: var(--brand);
+      background: var(--brand-soft);
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    .plan-facts {
+      display: grid;
+      gap: 4px;
+      margin: 8px 0 0;
+      padding: 0;
+      list-style: none;
+      color: var(--ink-muted);
+      font-size: 11px;
+      line-height: 1.6;
+    }
+
+    .plan-facts b {
+      color: var(--ink);
+      font-weight: 700;
+    }
+
+    .plan-rationale {
+      margin: 8px 0 0 !important;
+      font-size: 11px !important;
+    }
+
+    .plan-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .plan-actions .button {
+      flex: 1;
+      width: auto;
+    }
+
+    .verdict-box {
+      margin-top: 10px;
+      padding: 11px 12px;
+      border: 1px dashed var(--line-strong);
+      border-radius: 10px;
+      background: rgb(255 255 255 / 60%);
+    }
+
+    .verdict-box[hidden] {
+      display: none;
+    }
+
+    .verdict-head {
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .verdict-copy {
+      margin: 6px 0 0 !important;
+      font-size: 11px !important;
+    }
+
+    .verdict-fallback {
+      margin: 6px 0 0 !important;
+      color: var(--ink-muted);
+      font-size: 10px !important;
+    }
+
+    .trace-line {
+      margin: 8px 0 0 !important;
+      color: var(--ink-muted);
+      font-size: 10px !important;
+    }
+
     /* 加载、空数据和筛选后无结果时使用的页面状态。 */
     .empty-state,
     .loading-state {
@@ -2322,14 +2484,18 @@
       </div>
     </section>
 
-    <!-- 页面三：人工确认台，本周只使用浏览器 localStorage，不写服务器。 -->
+    <!--
+      页面三：人工确认台。
+      默认把逐条状态 PATCH 到 /api/conflicts/{id}；接口不通时自动退回 localStorage，
+      并保留原来的本机行为（降级不弹错误框）。
+    -->
     <section class="view" id="view-confirm" data-view="confirm" hidden>
       <div class="page-heading">
         <div>
           <p class="eyebrow">HUMAN IN THE LOOP</p>
           <h2 class="page-title">人工确认台</h2>
           <p class="page-description">
-            系统只提供冲突线索与处理建议。调度人员可以标记已处理、忽略或撤销，本周状态先保存在浏览器本地。
+            系统只提供冲突线索与处理建议。调度人员可以标记已处理、忽略或撤销；状态写入后端留痕，接口不可用时退回落在本机。
           </p>
         </div>
       </div>
@@ -2348,7 +2514,7 @@
 
         <aside class="decision-panel">
           <h3>确认进度</h3>
-          <p>这里的记录用于演示人工收口流程。刷新页面后仍会保留，但不会写入服务器。</p>
+          <p id="syncIntro">状态优先写入后端；接口未接通时按降级记在本机，刷新后仍可查看。</p>
           <div class="decision-stats">
             <div class="decision-stat">
               <span>冲突总数</span>
@@ -2367,6 +2533,29 @@
               <strong id="decisionPending">0</strong>
             </div>
           </div>
+
+          <!--
+            协商建议：编排者出 A/B 两套方案，核查者算冲突，仲裁者给建议；
+            点“采用”把人的选择落到 agent_decision，接口不通时只在当前页生效。
+          -->
+          <div class="negotiate-block" id="negotiateBlock">
+            <h3>协商建议</h3>
+            <p class="negotiate-copy">
+              同一窗口下比较“安全优先”和“作业量优先”两套方案，由仲裁给出建议与退路；采用结果会落库留痕。
+            </p>
+            <div class="negotiate-select">
+              <label for="negotiateWindowSelect">协商天窗</label>
+              <select id="negotiateWindowSelect"></select>
+            </div>
+            <button class="button button-primary" id="negotiateButton" type="button">
+              生成 A/B 方案
+            </button>
+            <p class="negotiate-status" id="negotiateStatus" role="status" aria-live="polite"></p>
+            <div class="negotiate-plans" id="negotiatePlans"></div>
+            <div class="verdict-box" id="negotiateVerdict" hidden></div>
+            <p class="trace-line" id="negotiateTrace" hidden></p>
+          </div>
+
           <div class="decision-actions">
             <button class="button button-primary" id="exportButton" type="button">
               导出确认记录 JSON
@@ -2375,8 +2564,8 @@
               重置全部确认记录
             </button>
           </div>
-          <p class="decision-note">
-            稳定键由“冲突类型 + involved”组合生成。当前接口没有 id，因此不使用不存在的 item.id。
+          <p class="decision-note" id="syncNote">
+            接口未返回 id 时，逐条状态只记在本机，刷新后保留在浏览器里。
           </p>
         </aside>
       </div>
@@ -2442,6 +2631,15 @@
      */
     const AI_EXPLAIN_API = query.get("explainApi") || "/api/agent/explain";
     const CHAT_API = query.get("chatApi") || "/api/agent/chat";
+    /*
+     * P2 后端（2026-12-13）：确认状态落库 + 协商建议。
+     * 三个接口都按“可能还没上线”处理：拿不到就退回本机 localStorage，
+     * 只在状态行上说明，不弹错误框（需求文档的降级要求）。
+     * PATCH 的地址由冲突接口派生，因此用 patchApi 覆盖时只改基地址即可。
+     */
+    const CONFLICT_PATCH_API = query.get("patchApi") || CONFLICT_API;
+    const NEGOTIATE_API = query.get("negotiateApi") || "/api/agent/negotiate";
+    const DECIDE_API = query.get("decideApi") || "/api/agent/decide";
     const STORAGE_KEY = "skylight-conflict-decisions-v1";
 
     /* 六类冲突的显示主题；真实判定由后端完成，这里只决定颜色和视觉样式。 */
@@ -2686,6 +2884,20 @@
       dataSource: "loading",
       taskSource: "demo",
       windowSource: "demo",
+      /* 逐条状态的落库情况：unknown 未尝试 / ok 已写入 / degraded 后端未接通 / no-id 接口没给 id */
+      serverSync: "unknown",
+      /* 一次协商的结果；plans / checks / verdict / trace 与运行时回包同名。 */
+      negotiate: {
+        status: "idle",
+        sessionId: "",
+        windowId: "",
+        plans: [],
+        checks: [],
+        verdict: null,
+        trace: null,
+        adopted: "",
+        message: ""
+      },
       errorMessage: ""
     };
 
@@ -2734,6 +2946,14 @@
       decisionPending: document.querySelector("#decisionPending"),
       exportButton: document.querySelector("#exportButton"),
       resetButton: document.querySelector("#resetButton"),
+      syncNote: document.querySelector("#syncNote"),
+      negotiateBlock: document.querySelector("#negotiateBlock"),
+      negotiateWindowSelect: document.querySelector("#negotiateWindowSelect"),
+      negotiateButton: document.querySelector("#negotiateButton"),
+      negotiateStatus: document.querySelector("#negotiateStatus"),
+      negotiatePlans: document.querySelector("#negotiatePlans"),
+      negotiateVerdict: document.querySelector("#negotiateVerdict"),
+      negotiateTrace: document.querySelector("#negotiateTrace"),
       chatExamples: document.querySelector("#chatExamples"),
       chatWindowSelect: document.querySelector("#chatWindowSelect"),
       chatManualButton: document.querySelector("#chatManualButton"),
@@ -2865,8 +3085,9 @@
     }
 
     /* =========================================================
-       五、本地确认状态
-       本周后端没有 PATCH 契约，因此状态存 localStorage；异常数据从空对象恢复。
+       五、确认状态：优先落库，接口不可用时退回本机
+       PATCH /api/conflicts/{id} 是主路径；没有 id 或后端未接通时，
+       仍用 localStorage 保证演示不中断（降级，不弹错误框）。
        ========================================================= */
     function loadDecisions() {
       try {
@@ -2889,11 +3110,101 @@
       }
     }
 
+    /* 读接口里的逐条状态；字段名未冻结，三种写法都认，认不出就当没给。 */
+    function readServerStatus(raw) {
+      const value = raw?.status ?? raw?.reviewStatus ?? raw?.review?.status;
+      const text = String(value || "").toLowerCase();
+      return text === "handled" || text === "ignored" || text === "pending" ? text : "";
+    }
+
+    /* 服务器状态覆盖本机记录；返回实际覆盖的条数。 */
+    function applyServerStatuses(rawConflicts) {
+      if (!Array.isArray(rawConflicts)) return 0;
+
+      let applied = 0;
+      rawConflicts.forEach((raw, index) => {
+        const status = readServerStatus(raw);
+        const conflict = state.conflicts[index];
+        if (!status || !conflict) return;
+
+        applied += 1;
+        if (status === "pending") {
+          delete state.decisions[conflict.key];
+        } else {
+          state.decisions[conflict.key] = {
+            type: conflict.type,
+            involved: conflict.involved,
+            description: conflict.description,
+            status,
+            updatedAt: new Date().toISOString(),
+            source: "server"
+          };
+        }
+      });
+
+      if (applied > 0) {
+        saveDecisions();
+        state.serverSync = "read";
+      }
+      return applied;
+    }
+
+    /*
+     * 单条冲突写库。返回 { ok, reason }：
+     * reason === "no-id" 表示接口没给 id，只能存本机；
+     * 其他失败一律按“后端未接通”降级处理。
+     */
+    async function patchConflictStatus(conflict, status) {
+      if (!conflict.id) return { ok: false, reason: "no-id" };
+
+      const base = String(CONFLICT_PATCH_API).replace(/\/+$/, "");
+      const url = `${base}/${encodeURIComponent(conflict.id)}`;
+      try {
+        await requestJson(url, { method: "PATCH", body: { status }, timeoutMs: 4000 });
+        return { ok: true, reason: "" };
+      } catch (error) {
+        return { ok: false, reason: error?.message || "PATCH 失败" };
+      }
+    }
+
+    /* 状态行：把“能不能落库”说清楚，不打扰操作。 */
+    function renderSyncNote() {
+      if (!elements.syncNote) return;
+
+      const total = state.conflicts.length;
+      const withId = state.conflicts.filter(conflict => conflict.id).length;
+      let text;
+
+      if (total === 0) {
+        text = "暂无冲突记录，标记状态会在加载出冲突后写入后端。";
+      } else if (withId === 0 || state.serverSync === "no-id") {
+        text = "接口没有返回 id，逐条状态只记在本机，刷新后保留在浏览器里。";
+      } else if (state.serverSync === "ok") {
+        text = "逐条状态已写入后端 conflict_review，换设备打开也一致。";
+      } else if (state.serverSync === "read") {
+        text = "逐条状态已从后端 conflict_review 读回。";
+      } else if (state.serverSync === "degraded") {
+        text = "后端暂未接通，状态按降级记在本机；接口恢复后会重新写库。";
+      } else if (withId === total) {
+        text = `${total} 条冲突都带 id，标记后会写入后端。`;
+      } else {
+        text = `${withId}/${total} 条带 id，可写入后端；其余只记在本机。`;
+      }
+
+      elements.syncNote.textContent = text;
+    }
+
     /* =========================================================
        六、网络请求
        所有请求都带超时控制；文件模式直接跳过请求，使用演示数据。
        ========================================================= */
-    async function fetchJson(url, timeoutMs = 4500) {
+    /*
+     * 统一请求入口：GET 走 fetchJson，PATCH/POST 走 requestJson。
+     * HTTP 错误码挂在 error.status 上，调用方据此区分“接口不存在”和“网络断了”。
+     */
+    async function requestJson(url, options = {}) {
+      const { method = "GET", body, timeoutMs = 4500 } = options;
+
       if (window.location.protocol === "file:") {
         throw new Error("本地文件模式无法访问相对 API");
       }
@@ -2902,20 +3213,35 @@
       const timer = window.setTimeout(() => controller.abort(), timeoutMs);
 
       try {
-        const response = await fetch(url, {
+        const init = {
+          method,
           cache: "no-store",
           headers: { Accept: "application/json" },
           signal: controller.signal
-        });
-
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
+        };
+        if (body !== undefined) {
+          init.headers["Content-Type"] = "application/json";
+          init.body = JSON.stringify(body);
         }
 
-        return await response.json();
+        const response = await fetch(url, init);
+
+        if (!response.ok) {
+          const error = new Error(`HTTP ${response.status}`);
+          error.status = response.status;
+          throw error;
+        }
+
+        /* PATCH 常返回 204 / 空体，这里不当作解析失败。 */
+        const text = await response.text();
+        return text ? JSON.parse(text) : null;
       } finally {
         window.clearTimeout(timer);
       }
+    }
+
+    async function fetchJson(url, timeoutMs = 4500) {
+      return requestJson(url, { timeoutMs });
     }
 
     /* 读取冲突接口；任何失败都回退到样例，并记录失败原因供页面提示。 */
@@ -2936,6 +3262,16 @@
         state.conflicts = data.map(normalizeConflict);
         state.dataSource = "api";
         state.errorMessage = "";
+        /*
+         * 接口若带回逐条状态（status / reviewStatus / review.status），以服务器为准；
+         * 只有一个 id 也没有时才算“不能落库”，交给 renderSyncNote 说明。
+         */
+        applyServerStatuses(data);
+        if (state.conflicts.some(conflict => conflict.id)) {
+          if (state.serverSync === "no-id") state.serverSync = "unknown";
+        } else {
+          state.serverSync = "no-id";
+        }
       } catch (error) {
         state.conflicts = SAMPLE_CONFLICTS.map(normalizeConflict);
         state.dataSource = "demo";
@@ -4279,9 +4615,10 @@
 
     /* =========================================================
        十、人工确认与导出
-       状态按稳定键更新；撤销时删除记录，导出时生成包含全部冲突的快照。
+       先更新本机状态让界面即时响应，再 PATCH 到后端；
+       写库失败不阻塞操作，只在状态行标注“按降级记在本机”。
        ========================================================= */
-    function setDecision(conflict, status) {
+    async function setDecision(conflict, status) {
       if (status === "pending") {
         delete state.decisions[conflict.key];
       } else {
@@ -4290,18 +4627,38 @@
           involved: conflict.involved,
           description: conflict.description,
           status,
-          updatedAt: new Date().toISOString()
+          updatedAt: new Date().toISOString(),
+          source: "local"
         };
       }
 
       saveDecisions();
       renderConfirm();
       renderList();
-      showToast(
-        status === "pending"
-          ? "已撤销本条冲突的人工处理状态。"
-          : `已标记为“${STATUS_LABELS[status]}”。`
-      );
+
+      const result = await patchConflictStatus(conflict, status);
+
+      if (result.ok) {
+        state.serverSync = "ok";
+        renderSyncNote();
+        showToast(
+          status === "pending"
+            ? "已撤销本条冲突的人工处理状态，并同步到后端。"
+            : `已标记为“${STATUS_LABELS[status]}”，并写入后端。`
+        );
+      } else if (result.reason === "no-id") {
+        state.serverSync = "no-id";
+        renderSyncNote();
+        showToast(
+          status === "pending"
+            ? "已撤销本条冲突的人工处理状态。"
+            : `已标记为“${STATUS_LABELS[status]}”（仅本机）。`
+        );
+      } else {
+        state.serverSync = "degraded";
+        renderSyncNote();
+        showToast("后端暂未接通，已按降级记在本机。");
+      }
     }
 
     /* 渲染确认台卡片，并同步已处理、已忽略和待确认统计。 */
@@ -4386,6 +4743,9 @@
           button.classList.toggle("is-active", active);
           button.setAttribute("aria-pressed", String(active));
         });
+
+      renderSyncNote();
+      renderNegotiate();
     }
 
     /* 创建带冲突键和状态值的操作按钮，由统一事件委托处理点击。 */
@@ -4399,6 +4759,281 @@
       button.dataset.conflictKey = conflict.key;
       button.dataset.status = status;
       return button;
+    }
+
+    /* =========================================================
+       十·补、协商建议（POST /api/agent/negotiate 与 /decide）
+       回包字段与运行时一致：plans[] / checks[] / verdict / trace / sessionId。
+       接口不存在时整块降级为一行提示，确认台其余功能不受影响。
+       ========================================================= */
+    function renderNegotiateWindowOptions() {
+      const select = elements.negotiateWindowSelect;
+      if (!select) return;
+
+      const windows = state.windows.length
+        ? state.windows
+        : SAMPLE_WINDOWS.map(normalizeWindow);
+      const previous = select.value;
+      select.replaceChildren();
+
+      const auto = document.createElement("option");
+      auto.value = "";
+      auto.textContent = "自动（用后端默认窗口）";
+      select.append(auto);
+
+      for (const window of windows) {
+        const option = document.createElement("option");
+        option.value = String(window.apiId ?? window.id);
+        option.textContent = chatWindowLabel(window);
+        select.append(option);
+      }
+
+      select.value = previous;
+    }
+
+    /* 方案卡：代价取 cost.quantified，冲突数优先用核查者的 checks。 */
+    function renderPlanCard(plan, negotiate) {
+      const card = createElement("article", "plan-card");
+      const recommended = negotiate.verdict?.recommended === plan.planId;
+      card.dataset.recommended = String(recommended);
+
+      const head = createElement("div", "plan-head");
+      head.append(
+        createElement(
+          "span",
+          "plan-name",
+          `方案 ${plan.planId || "?"} · ${plan.name || "未命名方案"}`
+        )
+      );
+      if (recommended) {
+        head.append(createElement("span", "plan-tag", "仲裁建议"));
+      }
+
+      const check = negotiate.checks.find(item => item?.planId === plan.planId);
+      const cost = plan.cost || {};
+      const quantified = cost.quantified || {};
+      const facts = createElement("ul", "plan-facts");
+
+      const conflictText =
+        quantified["冲突"] ||
+        (check ? `检出 ${check.conflictCount ?? 0} 条` : "待核查");
+      const delayText =
+        quantified["延期作业"] ?? (cost.movedCount != null ? cost.movedCount : 0);
+
+      const rows = [
+        ["冲突", String(conflictText)],
+        ["延期作业", `${delayText} 条`],
+        ["涉及工区", String(cost.affectedTeam || "—")]
+      ];
+      if (check) {
+        rows.push([
+          "严重 / 一般",
+          `${check.severe ?? 0} / ${check.normal ?? 0}`
+        ]);
+      }
+
+      for (const [label, value] of rows) {
+        const item = document.createElement("li");
+        const key = document.createElement("b");
+        key.textContent = `${label}：`;
+        item.append(key, document.createTextNode(value));
+        facts.append(item);
+      }
+
+      card.append(head, facts);
+
+      if (plan.rationale) {
+        card.append(createElement("p", "plan-rationale", plan.rationale));
+      }
+
+      const actions = createElement("div", "plan-actions");
+      const adopted = negotiate.adopted === plan.planId;
+      const adoptButton = createElement(
+        "button",
+        "button button-small",
+        adopted ? "已采用" : `采用方案 ${plan.planId || ""}`
+      );
+      adoptButton.type = "button";
+      adoptButton.dataset.adoptPlan = String(plan.planId || "");
+      adoptButton.disabled = adopted || !negotiate.sessionId;
+      actions.append(adoptButton);
+      card.append(actions);
+
+      return card;
+    }
+
+    /* 渲染协商块：按钮、状态行、方案卡、仲裁建议和留痕摘要。 */
+    function renderNegotiate() {
+      if (!elements.negotiateBlock) return;
+
+      renderNegotiateWindowOptions();
+
+      const negotiate = state.negotiate;
+      const loading = negotiate.status === "loading";
+
+      elements.negotiateButton.disabled = loading;
+      elements.negotiateButton.textContent = loading
+        ? "正在协商…"
+        : "生成 A/B 方案";
+
+      elements.negotiateStatus.dataset.state =
+        negotiate.status === "ok"
+          ? "ok"
+          : negotiate.status === "degraded"
+            ? "degraded"
+            : "";
+      elements.negotiateStatus.textContent = negotiate.message || "";
+
+      elements.negotiatePlans.replaceChildren();
+      for (const plan of negotiate.plans) {
+        elements.negotiatePlans.append(renderPlanCard(plan, negotiate));
+      }
+
+      const verdict = negotiate.verdict;
+      if (verdict && verdict.recommended) {
+        elements.negotiateVerdict.hidden = false;
+        elements.negotiateVerdict.replaceChildren(
+          createElement(
+            "div",
+            "verdict-head",
+            `建议方案 ${verdict.recommended}${verdict.recommendedName ? ` · ${verdict.recommendedName}` : ""}`
+          ),
+          createElement(
+            "p",
+            "verdict-copy",
+            verdict.reason || "仲裁未给出理由。"
+          )
+        );
+        if (verdict.fallback) {
+          elements.negotiateVerdict.append(
+            createElement("p", "verdict-fallback", `退路：${verdict.fallback}`)
+          );
+        }
+        if (verdict.requiresHumanChoice) {
+          elements.negotiateVerdict.append(
+            createElement(
+              "p",
+              "verdict-fallback",
+              "需要人工选择：系统只给建议，采用哪个方案由调度员决定。"
+            )
+          );
+        }
+      } else {
+        elements.negotiateVerdict.hidden = true;
+        elements.negotiateVerdict.replaceChildren();
+      }
+
+      const events = Array.isArray(negotiate.trace?.events)
+        ? negotiate.trace.events
+        : [];
+      if (negotiate.sessionId || events.length) {
+        const speakers = [
+          ...new Set(
+            events.map(event => event?.speaker || event?.by).filter(Boolean)
+          )
+        ];
+        elements.negotiateTrace.hidden = false;
+        elements.negotiateTrace.textContent =
+          `留痕 ${events.length} 条` +
+          (speakers.length ? ` · 参与 ${speakers.join(" / ")}` : "") +
+          (negotiate.sessionId ? ` · 会话 ${negotiate.sessionId}` : "");
+      } else {
+        elements.negotiateTrace.hidden = true;
+        elements.negotiateTrace.textContent = "";
+      }
+    }
+
+    /* 生成一次性协商；windowId 留空时交给后端取默认窗口。 */
+    async function runNegotiate() {
+      if (state.negotiate.status === "loading") return;
+
+      const windowId = elements.negotiateWindowSelect?.value || "";
+      state.negotiate = {
+        status: "loading",
+        sessionId: "",
+        windowId,
+        plans: [],
+        checks: [],
+        verdict: null,
+        trace: null,
+        adopted: "",
+        message: "正在编排 A/B 两套方案并核查冲突…"
+      };
+      renderNegotiate();
+
+      try {
+        const body = {};
+        if (windowId) body.windowId = Number(windowId);
+
+        const data = await requestJson(NEGOTIATE_API, {
+          method: "POST",
+          body,
+          timeoutMs: 90000
+        });
+
+        if (!data || data.status === "backend_unavailable" || data.status === "error") {
+          throw new Error(data?.note || data?.reply || "后端未接通");
+        }
+
+        state.negotiate = {
+          status: "ok",
+          sessionId: String(data.sessionId || data.trace?.sessionId || ""),
+          windowId,
+          plans: Array.isArray(data.plans) ? data.plans : [],
+          checks: Array.isArray(data.checks) ? data.checks : [],
+          verdict: data.verdict || null,
+          trace: data.trace || null,
+          adopted: "",
+          message: data.response || "已生成两套方案，请选择一套。"
+        };
+      } catch (error) {
+        state.negotiate = {
+          status: "degraded",
+          sessionId: "",
+          windowId,
+          plans: [],
+          checks: [],
+          verdict: null,
+          trace: null,
+          adopted: "",
+          message: `协商接口不可用（${error?.message || "请求失败"}），确认台继续用本机记录。`
+        };
+      }
+
+      renderNegotiate();
+    }
+
+    /* 记录人工采用哪套方案；失败时只在本页生效，不弹错误框。 */
+    async function adoptPlan(planId) {
+      if (!planId) return;
+      if (!state.negotiate.sessionId) {
+        showToast("没有会话号，选择无法落库。");
+        return;
+      }
+
+      const before = state.negotiate.adopted;
+      state.negotiate.adopted = planId;
+      renderNegotiate();
+
+      try {
+        await requestJson(DECIDE_API, {
+          method: "POST",
+          body: {
+            sessionId: state.negotiate.sessionId,
+            choice: planId,
+            operator: "调度员"
+          },
+          timeoutMs: 6000
+        });
+        state.negotiate.message = `已采用方案 ${planId}，选择已落库留痕。`;
+        showToast(`已采用方案 ${planId}。`);
+      } catch (error) {
+        state.negotiate.adopted = before;
+        state.negotiate.message = `采用结果没写进后端（${error?.message || "请求失败"}），只在当前页生效。`;
+        showToast("后端暂未接通，采用结果只在当前页生效。");
+      }
+
+      renderNegotiate();
     }
 
     /* 导出当前确认快照；未处理的冲突也会以 pending 状态写入文件。 */
@@ -4452,15 +5087,30 @@
       showToast("确认记录已导出。");
     }
 
-    /* 清空全部本地确认状态，重置前必须由操作人员明确确认。 */
-    function resetDecisions() {
+    /*
+     * 清空全部确认状态：先给已标记的条目补一次 PATCH(pending)，
+     * 再清本机记录，避免刷新后被服务器上的旧状态覆盖回来。
+     */
+    async function resetDecisions() {
       if (state.conflicts.every(conflict => statusOf(conflict) === "pending")) {
         showToast("当前没有需要重置的确认记录。");
         return;
       }
-      if (!window.confirm("清空全部人工确认记录？此操作只影响当前浏览器。")) {
+      if (
+        !window.confirm(
+          "清空全部人工确认记录？已标记的会同步撤销到后端。"
+        )
+      ) {
         return;
       }
+
+      const marked = state.conflicts.filter(
+        conflict => statusOf(conflict) !== "pending"
+      );
+      await Promise.all(
+        marked.map(conflict => patchConflictStatus(conflict, "pending"))
+      );
+
       state.decisions = {};
       saveDecisions();
       renderList();
@@ -4592,6 +5242,21 @@
     /* 导出按钮只导出当前页面已经加载并完成状态合并的冲突快照。 */
     elements.exportButton.addEventListener("click", exportDecisions);
     elements.resetButton.addEventListener("click", resetDecisions);
+
+    /* 协商：生成按钮与方案卡里的“采用”按钮共用事件委托。 */
+    if (elements.negotiateButton) {
+      elements.negotiateButton.addEventListener("click", () => {
+        runNegotiate();
+      });
+    }
+
+    if (elements.negotiatePlans) {
+      elements.negotiatePlans.addEventListener("click", event => {
+        const button = event.target.closest("[data-adopt-plan]");
+        if (!button || button.disabled) return;
+        adoptPlan(button.dataset.adoptPlan);
+      });
+    }
 
     /* 对话页：示例问题、表单提交、候选天窗和手动兜底共用同一个发送函数。 */
     elements.chatExamples.addEventListener("click", event => {
