@@ -3000,7 +3000,7 @@
       if (/^(严重|高|高风险|high)$/i.test(original)) {
         return { level: "high", label: original, source: "api" };
       }
-      if (/^(关注|中|中等|medium|mid)$/i.test(original)) {
+      if (/^(关注|一般|中|中等|medium|mid)$/i.test(original)) {
         return { level: "mid", label: original, source: "api" };
       }
       if (/^(提示|低|low)$/i.test(original)) {

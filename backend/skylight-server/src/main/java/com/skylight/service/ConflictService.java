@@ -76,11 +76,31 @@ public class ConflictService {
                         t.skylightId,
                         t.serialNo,
                         t.workArea,
-                        t.workUnitCode,
+                        unitsForDisplay(t),
                         t.workType,
                         fmt(t.startTime),
                         fmt(t.endTime)))
                 .toList();
+    }
+
+    /**
+     * 甘特页显示的作业单元。一条作业可能同时占多个单元（列4区;列602区），
+     * 只显示 work_unit_code 会让检查工区那 5 条作业看起来不占「列4区」；
+     * 没回填过 unit_codes 的老库退回单值。
+     */
+    private static String unitsForDisplay(WorkTask t) {
+        String raw = (t.unitCodes != null && !t.unitCodes.isBlank())
+                ? t.unitCodes
+                : t.workUnitCode;
+        if (raw == null) {
+            return "";
+        }
+        List<String> parts = new ArrayList<>();
+        for (String one : raw.split("[;；]")) {
+            String s = one.trim();
+            if (!s.isEmpty()) parts.add(s);
+        }
+        return parts.isEmpty() ? raw : String.join("、", parts);
     }
 
     /** 甘特页：全部天窗 */

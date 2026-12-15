@@ -42,6 +42,9 @@ public class ConflictDetector {
      *
      * <p>粒度是「一对作业一张卡」，与 gold / 评测口径一致（一对一行）。
      * 同一个单元里同属一个工区的两条作业不算争用——那是同一支队伍自己的活。
+     *
+     * <p>严重度与 {@code AgentCheckService} 同一口径（9/23 窗口 6 严重 / 4 一般）：
+     * 单元级一致（列602区）→ 严重；区域级一致但有里程重叠或 ≥2 组道岔重叠 → 严重；否则 → 一般。
      */
     public static List<Conflict> detectUnitContention(List<WorkTask> tasks) {
         Map<String, List<WorkTask>> unitTasks = new LinkedHashMap<>();
@@ -63,6 +66,7 @@ public class ConflictDetector {
                     WorkTask a = list.get(i);
                     WorkTask b = list.get(j);
                     if (a.workArea.equals(b.workArea)) continue;
+                    if (!overlapInTime(a, b)) continue;
 
                     int lo = Math.min(a.serialNo, b.serialNo);
                     int hi = Math.max(a.serialNo, b.serialNo);
@@ -79,20 +83,72 @@ public class ConflictDetector {
         for (Map.Entry<String, List<String>> e : pairUnits.entrySet()) {
             String[] parts = e.getKey().split("#");
             WorkTask[] pair = pairTasks.get(e.getKey());
-            String teamA = pair[0].workArea;
-            String teamB = pair[1].workArea;
+            WorkTask a = pair[0];
+            WorkTask b = pair[1];
             int lo = Integer.parseInt(parts[1]);
             int hi = Integer.parseInt(parts[2]);
+            List<String> shared = e.getValue();
+
+            boolean unitLevel = shared.stream().anyMatch(ConflictDetector::isUnitLevel);
+            long mile = mileOverlap(a, b);
+            List<String> sw = switchOverlap(a, b);
+            boolean severe = unitLevel || mile > 0 || sw.size() >= 2;
 
             out.add(new Conflict(
                     "作业单元冲突",
-                    "作业单元【" + String.join("、", e.getValue()) + "】被 2 个工区同时占用："
-                            + teamA + " 与 " + teamB + "（序" + lo + " × 序" + hi + "）",
-                    "按专业主次排序，或协商更换作业单元",
+                    "作业单元【" + String.join("、", shared) + "】被「" + a.workArea + "」与「"
+                            + b.workArea + "」在 " + hhmm(a.startTime) + "—" + hhmm(a.endTime)
+                            + " 同时占用",
+                    severe
+                            ? "按 2.2.10 第 1 款由车务段指定主体单位并划分分界点；或将其中一条作业移出该单元"
+                            : "作业区域重叠，需确认分界点与防护措施",
                     lo + ", " + hi,
-                    "high", "2.2.10"));
+                    severe ? "严重" : "一般", "2.2.10 第 1 款"));
         }
         return out;
+    }
+
+    /** 单元级：列 + 三位数字 + 区（列602区），与 AgentCheckService 同一正则。 */
+    private static final java.util.regex.Pattern UNIT_LEVEL =
+            java.util.regex.Pattern.compile("^列(\\d{3})区$");
+
+    private static boolean isUnitLevel(String unit) {
+        return unit != null && UNIT_LEVEL.matcher(unit).matches();
+    }
+
+    /** 两作业时段是否重叠（半开区间，端点相接不算）。 */
+    private static boolean overlapInTime(WorkTask a, WorkTask b) {
+        if (a.startTime == null || a.endTime == null || b.startTime == null || b.endTime == null) {
+            return true; // 时刻缺失时不因时间而漏判，与原先按单元分组的行为一致
+        }
+        return a.startTime.isBefore(b.endTime) && b.startTime.isBefore(a.endTime);
+    }
+
+    private static long mileOverlap(WorkTask a, WorkTask b) {
+        if (a.mileFrom == null || a.mileTo == null || b.mileFrom == null || b.mileTo == null) return 0;
+        return Math.max(0, (long) Math.min(a.mileTo, b.mileTo) - Math.max(a.mileFrom, b.mileFrom));
+    }
+
+    private static List<String> switchOverlap(WorkTask a, WorkTask b) {
+        if (a.switches == null || b.switches == null) return List.of();
+        Set<String> left = splitSwitches(a.switches);
+        left.retainAll(splitSwitches(b.switches));
+        List<String> out = new ArrayList<>(left);
+        Collections.sort(out);
+        return out;
+    }
+
+    private static Set<String> splitSwitches(String raw) {
+        Set<String> out = new LinkedHashSet<>();
+        for (String one : raw.split("[|｜,，、;；\\s]+")) {
+            String s = one.trim();
+            if (!s.isEmpty()) out.add(s);
+        }
+        return out;
+    }
+
+    private static String hhmm(java.time.LocalTime t) {
+        return t == null ? "??:??" : String.format("%02d:%02d", t.getHour(), t.getMinute());
     }
 
     /**
